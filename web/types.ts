@@ -62,6 +62,8 @@ export interface SenderInfo {
   hasSession: boolean;
   pairingCode: string | null;
   pairingPhone: string | null;
+  hasQr: boolean;
+  qrUpdatedAt: string | null;
   cooldownUntil: string | null;
   lastError: string | null;
   lastUsedAt: string | null;
