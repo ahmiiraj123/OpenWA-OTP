@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import QRCode from 'qrcode';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -60,6 +61,7 @@ import {
   toggleSenderPause,
   updateSenderLabel,
   removeSender,
+  getSenderQr,
   sendWhatsAppMessage,
 } from './whatsapp.js';
 
@@ -444,6 +446,20 @@ app.post('/api/admin/senders', requireAdminAuth, authLimiter, async (req, res) =
       ok: false,
       error: err?.message || 'Failed to add and pair sender.',
     });
+  }
+});
+
+app.get('/api/admin/senders/:id/qr', requireAdminAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const entry = getSenderQr(req.params.id);
+  if (!entry) {
+    return res.status(404).json({ ok: false, error: 'No QR code available for this sender.' });
+  }
+  try {
+    const qrDataUrl = await QRCode.toDataURL(entry.qr, { width: 320, margin: 2 });
+    return res.json({ ok: true, qrDataUrl, qrUpdatedAt: entry.qrUpdatedAt });
+  } catch {
+    return res.status(500).json({ ok: false, error: 'Failed to render QR code.' });
   }
 });
 

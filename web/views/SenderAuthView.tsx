@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { cn, copyToClipboard, formatRelativeTime } from '../lib/utils';
+import { apiRequest } from '../lib/api';
 import type { GatewaySettings, SenderInfo, SenderPoolSnapshot } from '../types';
 
 interface SenderAuthViewProps {
@@ -33,6 +34,35 @@ const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
   disconnected: { label: 'Offline', cls: 'border-zinc-200 bg-zinc-50 text-zinc-600' },
   banned: { label: 'Banned', cls: 'border-red-200 bg-red-50 text-red-700' },
 };
+
+
+function QrPairing({ senderId }: { senderId: string }) {
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await apiRequest<{ qrDataUrl: string }>(`/api/admin/senders/${senderId}/qr`);
+        if (!cancelled) setQrDataUrl(data.qrDataUrl);
+      } catch {
+        if (!cancelled) setQrDataUrl(null);
+      }
+    };
+    load();
+    const timer = setInterval(load, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [senderId]);
+  if (!qrDataUrl) return null;
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center">
+      <p className="m-0 text-[12px] font-medium text-emerald-900">
+        Scan to link: WhatsApp → Linked devices → Link a device
+      </p>
+      <img src={qrDataUrl} alt="WhatsApp linking QR code" width={220} height={220} className="mx-auto mt-2 rounded-lg bg-white p-1" />
+      <p className="m-0 mt-1 text-[11px] text-emerald-800">QR refreshes automatically. Or use the pairing code below.</p>
+    </div>
+  );
+}
 
 export function SenderAuthView({
   pool,
@@ -214,6 +244,8 @@ export function SenderAuthView({
                       {st.label}
                     </span>
                   </div>
+
+                  {sender.hasQr && !sender.ready && <QrPairing senderId={sender.id} />}
 
                   {sender.pairingCode && sender.status === 'awaiting_code' && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
