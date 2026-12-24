@@ -92,6 +92,8 @@ function getOrCreateRuntime(senderId) {
       pairingCode: null,
       pairingPhone: null,
       pairingRequestedAt: null,
+    qr: null,
+    qrUpdatedAt: null,
       gen: 0,
       reconnectTimer: null,
       retries: 0,
@@ -110,6 +112,8 @@ function stopRuntimeSocket(senderId) {
   }
   rt.gen += 1;
   rt.ready = false;
+  rt.qr = null;
+  rt.qrUpdatedAt = null;
   if (rt.sock) {
     try {
       rt.sock.ev.removeAllListeners();
@@ -173,9 +177,13 @@ async function createBaileysSocketForSender(senderId, { onQrReady } = {}) {
     if (gen !== rt.gen) return;
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr && !qrNotified) {
+    if (qr) {
+        rt.qr = qr;
+        rt.qrUpdatedAt = new Date().toISOString();
+        if (!qrNotified) {
       qrNotified = true;
       onQrReady?.(nextSock);
+        }
     }
 
     if (connection === 'open') {
@@ -183,6 +191,8 @@ async function createBaileysSocketForSender(senderId, { onQrReady } = {}) {
       rt.retries = 0;
       rt.status = 'active';
       rt.pairingCode = null;
+        rt.qr = null;
+        rt.qrUpdatedAt = null;
       rt.pairingPhone = null;
       rt.pairingRequestedAt = null;
       const phone = formatJidPhone(nextSock.user?.id);
@@ -205,6 +215,8 @@ async function createBaileysSocketForSender(senderId, { onQrReady } = {}) {
         const nextStatus = code === 403 || reasonMsg.toLowerCase().includes('ban') ? 'banned' : 'disconnected';
         rt.status = nextStatus;
         rt.pairingCode = null;
+        rt.qr = null;
+        rt.qrUpdatedAt = null;
         rt.pairingPhone = null;
         if (nextStatus === 'banned') {
           updateSenderRecord(senderId, {
@@ -306,6 +318,8 @@ export function getSenderPoolSnapshot() {
       hasSession: hasSavedSession(s.id),
       pairingCode: rt?.pairingCode || null,
       pairingPhone: rt?.pairingPhone || null,
+      hasQr: Boolean(rt?.qr && !rt.ready),
+      qrUpdatedAt: rt?.qrUpdatedAt || null,
       maxPerHour: settings.maxPerHour,
       dailyCap: settings.dailyCap,
     };
@@ -390,6 +404,8 @@ export async function pairExistingSender(senderId, rawPhone) {
   clearSenderAuthDir(senderId);
   const rt = getOrCreateRuntime(senderId);
   rt.pairingCode = null;
+  rt.qr = null;
+  rt.qrUpdatedAt = null;
   rt.pairingPhone = `+${phone}`;
   rt.retries = 0;
 
@@ -469,6 +485,13 @@ export async function pairExistingSender(senderId, rawPhone) {
     phone: `+${phone}`,
     pool: getSenderPoolSnapshot(),
   };
+}
+
+export function getSenderQr(senderId) {
+  if (!getSenderById(senderId)) return null;
+  const rt = runtimes.get(senderId);
+  if (!rt?.qr || rt.ready) return null;
+  return { qr: rt.qr, qrUpdatedAt: rt.qrUpdatedAt };
 }
 
 export async function toggleSenderPause(senderId, paused) {
